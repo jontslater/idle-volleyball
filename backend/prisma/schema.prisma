@@ -1,0 +1,218 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  twitchId      String   @unique
+  twitchUsername String
+  displayName   String
+  email         String?
+  avatarUrl     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  players       Player[]
+}
+
+model Player {
+  id            String   @id @default(cuid())
+  name          String
+  level         Int      @default(1)
+  experience    Int      @default(0)
+  gold          Int      @default(1000)
+  tokens        Int      @default(50)
+  
+  // Stats
+  power         Int      @default(10)
+  speed         Int      @default(10)
+  jump          Int      @default(10)
+  technique     Int      @default(10)
+  stamina       Int      @default(10)
+  
+  // Match stats
+  wins          Int      @default(0)
+  losses        Int      @default(0)
+  
+  // Relations
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId        String?
+  team          Team?    @relation(fields: [teamId], references: [id])
+  
+  inventory     Gear[]   @relation("GearOwner")
+  equippedGear  Gear[]   @relation("EquippedGear")
+  ledTeams      Team[]   @relation("TeamLeader")
+  trainings     Training[]
+  quests        Quest[]
+  matches       Match[]  @relation("PlayerMatches")
+  dailyLogin    DailyLogin[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+  @@index([teamId])
+}
+
+model Team {
+  id            String   @id @default(cuid())
+  name          String
+  level         Int      @default(1)
+  experience    Int      @default(0)
+  wins          Int      @default(0)
+  losses        Int      @default(0)
+  
+  leaderId      String
+  leader        Player   @relation("TeamLeader", fields: [leaderId], references: [id])
+  players       Player[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([leaderId])
+}
+
+model Gear {
+  id            String   @id @default(cuid())
+  playerId      String
+  equippedByPlayerId String?
+  gearTemplateId String
+  
+  level         Int      @default(1)
+  isEquipped    Boolean  @default(false)
+  equippedSlot  String?  // SHOES, KNEE_PADS, JERSEY, WRISTBANDS, HEADBAND
+  
+  // Stat bonuses
+  powerBonus    Int      @default(0)
+  speedBonus    Int      @default(0)
+  jumpBonus     Int      @default(0)
+  techniqueBonus Int      @default(0)
+  staminaBonus  Int      @default(0)
+  
+  // Relations
+  player        Player   @relation("GearOwner", fields: [playerId], references: [id], onDelete: Cascade)
+  template      GearTemplate @relation(fields: [gearTemplateId], references: [id])
+  equippedBy    Player?  @relation("EquippedGear", fields: [equippedByPlayerId], references: [id])
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([playerId])
+  @@index([gearTemplateId])
+}
+
+model GearTemplate {
+  id            String   @id @default(cuid())
+  name          String
+  description   String
+  rarity        String   // COMMON, UNCOMMON, RARE, EPIC, LEGENDARY
+  slot          String   // SHOES, KNEE_PADS, JERSEY, WRISTBANDS, HEADBAND
+  
+  // Base stats
+  basePower     Int      @default(0)
+  baseSpeed     Int      @default(0)
+  baseJump      Int      @default(0)
+  baseTechnique Int      @default(0)
+  baseStamina   Int      @default(0)
+  
+  // Costs
+  goldCost      Int?
+  tokenCost     Int?
+  
+  // Cosmetic
+  imageUrl      String?
+  isCosmetic    Boolean  @default(false)
+  
+  gear          Gear[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Training {
+  id            String   @id @default(cuid())
+  playerId      String
+  statType      String   // POWER, SPEED, JUMP, TECHNIQUE, STAMINA
+  duration      Int      // Duration in hours
+  startTime     DateTime
+  endTime       DateTime
+  isCompleted   Boolean  @default(false)
+  speedUpTokens Int      @default(0) // Tokens spent to speed up
+  
+  player        Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([playerId])
+}
+
+model Quest {
+  id            String   @id @default(cuid())
+  playerId      String
+  questType     String   // DAILY, WEEKLY, ACHIEVEMENT, EVENT
+  title         String
+  description   String
+  status        String   // ACTIVE, COMPLETED, EXPIRED
+  progress      Int      @default(0)
+  target        Int
+  
+  // Rewards
+  goldReward    Int      @default(0)
+  tokenReward   Int      @default(0)
+  gearRewardId  String?
+  
+  completedAt   DateTime?
+  expiresAt     DateTime?
+  
+  player        Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([playerId])
+  @@index([status])
+}
+
+model Match {
+  id            String   @id @default(cuid())
+  playerId      String
+  opponentId    String?  // null for AI opponents
+  matchType     String   // QUICK, RANKED, TEAM, TOURNAMENT
+  playerScore   Int
+  opponentScore Int
+  won           Boolean
+  
+  player        Player   @relation("PlayerMatches", fields: [playerId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime @default(now())
+
+  @@index([playerId])
+  @@index([createdAt])
+}
+
+model DailyLogin {
+  id            String   @id @default(cuid())
+  playerId      String
+  loginDate     DateTime
+  streak        Int      @default(1)
+  goldReward    Int
+  tokenReward   Int
+  
+  player        Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime @default(now())
+
+  @@unique([playerId, loginDate])
+  @@index([playerId])
+}
+
